@@ -109,7 +109,7 @@ jobs:
           CC: ${{ matrix.compiler == 'llvm' && 'clang' || 'gcc' }}
         run: |
           failed=
-          for t in afk-bounds kboot-gpu-g15 logo rtkit-bounds secboot-bounds sep-csr \
+          for t in afk-bounds esp-manifest kboot-gpu-g15 logo rtkit-bounds secboot-bounds sep-csr \
                    t6030-display t8122-air-pmp t8122-full-start t8122-gpu-diagnostics; do
             echo "::group::run-$t.sh"
             sh "tests/run-$t.sh" || failed="$failed $t"

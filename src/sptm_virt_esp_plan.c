@@ -36,6 +36,8 @@ ESP_INLINE u64 rp(u64 x)
 /* A tiny formatter (no printf on the host-test side's terms): %s and %x only. */
 AURA_XTEXT static void esp_fmt(char *out, u64 cap, const char *f, ...)
 {
+    if (!cap)
+        return;
     __builtin_va_list ap;
     __builtin_va_start(ap, f);
     u64 n = 0;
@@ -101,6 +103,8 @@ AURA_XTEXT static bool esp_num(const char *s, u64 *v)
         int d = (*s >= '0' && *s <= '9') ? *s - '0' : (*s >= 'a' && *s <= 'f') ? *s - 'a' + 10 : 99;
         if (d >= base)
             return false;
+        if (r > (~0ULL - (u64)d) / (u64)base)
+            return false;
         r = r * base + d;
     }
     *v = r;
@@ -144,13 +148,36 @@ AURA_XTEXT int esp_manifest_parse(struct esp_manifest *m, char *text, u64 len, c
         char *line = text + at, *nl = line;
         while (nl < text + len && *nl != '\n')
             nl++;
+        if (nl == text + len) {
+            /* Final line without trailing '\n': do not write past text[len - 1]. */
+            at = len;
+            char *p = line;
+            while (p < nl && *p == ' ')
+                p++;
+            if (p == nl || !*p || *p == '#')
+                continue;
+            char *q = p;
+            while (q < nl && *q != ' ' && *q != '\0')
+                q++;
+            char *r = q;
+            while (r < nl && *r == ' ')
+                r++;
+            if (head && (u64)(q - p) == 3 && !memcmp(p, "end", 3) && (r == nl || *r == '\0')) {
+                end = true;
+                break;
+            }
+            if (!head)
+                FAIL("manifest: not an aura-macos-esp 2 manifest");
+            FAIL("manifest: no end line (truncated?)");
+        }
         at = nl - text + 1;
         *nl = 0;
         if (!*line || *line == '#')
             continue;
         char *tok[8] = {0}, *rest = NULL;
         int nt = 0;
-        for (char *c = line; *c && nt < 8;) {
+        char *c = line;
+        for (; *c && nt < 8;) {
             while (*c == ' ')
                 *c++ = 0;
             if (!*c)
@@ -162,6 +189,12 @@ AURA_XTEXT int esp_manifest_parse(struct esp_manifest *m, char *text, u64 len, c
             tok[nt++] = c;
             while (*c && *c != ' ')
                 c++;
+        }
+        if (!rest) {
+            while (*c == ' ')
+                *c++ = 0;
+            if (*c)
+                FAIL("manifest: too many tokens");
         }
         if (!nt)
             continue;
